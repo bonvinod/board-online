@@ -176,80 +176,43 @@ if "board" not in st.session_state:
 
 # ─── Funzioni Assegnazione Automatica ────────────────────────────────────────
 
-def auto_assign_shift_a(board_key_prefix, wk):
+def auto_assign_shift(board_key_prefix, wk, turno_list, staffing):
     """
-    Assegnazione automatica Turno A.
-    Staffing: 1 GH IB, 1 GH OB, 1 YARD IB, 1 YARD OB
-    Regole:
-    - Fiorentini/Sorace: alternata YARD IB e YARD OB
-    - Ferrati: 1gg YARD + 3gg SUPPORTO (se presente)
+    Assegnazione automatica generica per qualsiasi turno.
+    Distribuisce i ruoli richiesti (staffing) tra le persone disponibili,
+    con rotazione giornaliera. Chi avanza va in SUPPORTO. Weekend = OFF.
     """
-    nomi = [p["nome"] for p in TURNO_A]
-    n_giorni = 5  # Lun-Ven (weekend spesso OFF)
+    nomi = [p["nome"] for p in turno_list]
+    ruoli = list(staffing.keys())
     
-    assignments = {}  # {nome: [mansione_lun, mansione_mar, ...]}
+    assignments = {}
     for n in nomi:
         assignments[n] = [""] * 7
     
-    # Identifica persone con regole speciali
-    fiorentini = next((n for n in nomi if "Fiorentini" in n), None)
-    sorace = next((n for n in nomi if "Sorace" in n), None)  # potrebbe non essere in turno A
-    
-    # Assegnazione Fiorentini: alternata YARD IB / YARD OB
-    if fiorentini:
-        for day in range(7):
-            if day < 5:  # Lun-Ven
-                assignments[fiorentini][day] = "YARD IB" if day % 2 == 0 else "YARD OB"
-            else:
-                assignments[fiorentini][day] = "OFF"
-    
-    if sorace:
-        for day in range(7):
-            if day < 5:
-                assignments[sorace][day] = "YARD OB" if day % 2 == 0 else "YARD IB"
-            else:
-                assignments[sorace][day] = "OFF"
-    
-    # Restanti: riempi staffing (1 GH IB, 1 GH OB, 1 YARD IB, 1 YARD OB)
-    fixed_names = {fiorentini, sorace} - {None}
-    available = [n for n in nomi if n not in fixed_names]
-    
-    ruoli_da_coprire = ["GH IB", "GH OB", "YARD IB", "YARD OB"]
-    
     for day in range(7):
+        # Weekend: tutti OFF
         if day >= 5:
-            for n in available:
-                if not assignments[n][day]:
-                    assignments[n][day] = "OFF"
+            for n in nomi:
+                assignments[n][day] = "OFF"
             continue
         
-        # Conta cosa è già coperto dai fissi
-        covered = {}
-        for n in fixed_names:
-            val = assignments[n][day]
-            if val in ruoli_da_coprire:
-                covered[val] = covered.get(val, 0) + 1
+        # Rotazione: shift della lista per ogni giorno per ruotare le assegnazioni
+        rotated = nomi[day % len(nomi):] + nomi[:day % len(nomi)]
         
-        # Cosa manca
+        # Costruisci lista ruoli da coprire
         needed = []
-        for ruolo in ruoli_da_coprire:
-            need = STAFFING_A[ruolo] - covered.get(ruolo, 0)
-            for _ in range(max(0, need)):
+        for ruolo, count in staffing.items():
+            for _ in range(count):
                 needed.append(ruolo)
         
-        # Assegna ai disponibili con rotazione
-        random.shuffle(available)
-        day_available = list(available)
-        
-        for ruolo in needed:
-            if day_available:
-                persona = day_available.pop(0)
-                assignments[persona][day] = ruolo
-        
-        # Chi rimane: SUPPORTO
-        for n in day_available:
-            if not assignments[n][day]:
-                assignments[n][day] = "SUPPORTO"
+        # Assegna
+        idx = 0
+        for persona in rotated:
+            if idx < len(needed):
+                assignments[persona][day] = needed[idx]
+                idx += 1
+            else:
+                assignments[persona][day] = "SUPPORTO"
     
     # Salva nel session state
     for nome, mansioni in assignments.items():
@@ -258,92 +221,14 @@ def auto_assign_shift_a(board_key_prefix, wk):
             st.session_state.board[key] = mansione
 
 
+def auto_assign_shift_a(board_key_prefix, wk):
+    """Assegnazione automatica Turno A."""
+    auto_assign_shift(board_key_prefix, wk, TURNO_A, STAFFING_A)
+
+
 def auto_assign_shift_b(board_key_prefix, wk):
-    """
-    Assegnazione automatica Turno B.
-    Staffing: 1 GH IB, 1 GH OB, 2 YARD IB, 1 YARD OB
-    Regole:
-    - Gerli: SOLO YARD IB, sempre con 1 altro yard
-    - Fassoli: SOLO GH IB
-    - Mikulas/Castagna: job rotation settimanale, almeno 2gg yard
-    """
-    nomi = [p["nome"] for p in TURNO_B]
-    
-    assignments = {}
-    for n in nomi:
-        assignments[n] = [""] * 7
-    
-    # Persone con regole
-    gerli = next((n for n in nomi if "Gerli" in n), None)
-    fassoli = next((n for n in nomi if "Fassoli" in n), None)
-    mikulas = next((n for n in nomi if "Mikulas" in n), None)
-    castagna = next((n for n in nomi if "Castagna" in n), None)
-    
-    # Gerli: SOLO YARD IB (Lun-Ven)
-    if gerli:
-        for day in range(7):
-            assignments[gerli][day] = "YARD IB" if day < 5 else "OFF"
-    
-    # Fassoli: SOLO GH IB (Lun-Ven)
-    if fassoli:
-        for day in range(7):
-            assignments[fassoli][day] = "GH IB" if day < 5 else "OFF"
-    
-    # Mikulas e Castagna: almeno 2gg YARD, resto GH o SUPPORTO
-    for persona in [mikulas, castagna]:
-        if persona:
-            # 2 giorni YARD, 3 giorni mix GH/SUPPORTO
-            yard_days = random.sample(range(5), 2)
-            for day in range(7):
-                if day >= 5:
-                    assignments[persona][day] = "OFF"
-                elif day in yard_days:
-                    assignments[persona][day] = random.choice(["YARD IB", "YARD OB"])
-                else:
-                    assignments[persona][day] = random.choice(["GH IB", "GH OB", "SUPPORTO"])
-    
-    # Restanti
-    fixed_names = {gerli, fassoli, mikulas, castagna} - {None}
-    available = [n for n in nomi if n not in fixed_names]
-    
-    for day in range(7):
-        if day >= 5:
-            for n in available:
-                if not assignments[n][day]:
-                    assignments[n][day] = "OFF"
-            continue
-        
-        # Conta cosa è già coperto
-        covered = {}
-        for n in nomi:
-            val = assignments[n][day]
-            if val in STAFFING_B:
-                covered[val] = covered.get(val, 0) + 1
-        
-        # Cosa manca rispetto a staffing B
-        needed = []
-        for ruolo, target in STAFFING_B.items():
-            need = target - covered.get(ruolo, 0)
-            for _ in range(max(0, need)):
-                needed.append(ruolo)
-        
-        random.shuffle(available)
-        day_available = [n for n in available if not assignments[n][day]]
-        
-        for ruolo in needed:
-            if day_available:
-                persona = day_available.pop(0)
-                assignments[persona][day] = ruolo
-        
-        for n in day_available:
-            if not assignments[n][day]:
-                assignments[n][day] = "SUPPORTO"
-    
-    # Salva
-    for nome, mansioni in assignments.items():
-        for day_idx, mansione in enumerate(mansioni):
-            key = f"{board_key_prefix}_{nome}_{day_idx}_{wk}"
-            st.session_state.board[key] = mansione
+    """Assegnazione automatica Turno B."""
+    auto_assign_shift(board_key_prefix, wk, TURNO_B, STAFFING_B)
 
 
 # ─── Header ──────────────────────────────────────────────────────────────────
