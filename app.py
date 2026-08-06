@@ -760,7 +760,10 @@ with tab_invio:
                 email = EMAIL_MAPPING.get(nome, "")
                 if email:
                     recipients.append(email)
-                body_lines.append(f"- {nome}: {val or '—'}")
+                if val:
+                    body_lines.append(f"- {nome}: {val}")
+                else:
+                    body_lines.append(f"- {nome}: IN TURNO")
             body_lines.append("")
         
         # AAs
@@ -769,11 +772,16 @@ with tab_invio:
             key = f"aa_{turno_key}_{nome}_{giorno_sel}_{wk_num}"
             val = st.session_state.board.get(key, "")
             email = EMAIL_MAPPING.get(nome, "")
-            if val and val not in ("OFF", "RIPOSO") and email:
-                recipients.append(email)
+            if val and val not in ("OFF", "RIPOSO"):
+                if email:
+                    recipients.append(email)
                 body_lines.append(f"- {nome}: {val}")
             elif val in ("OFF", "RIPOSO"):
                 body_lines.append(f"- {nome}: {val}")
+            else:
+                if email:
+                    recipients.append(email)
+                body_lines.append(f"- {nome}: —")
         
         subject = f"Board Gatehouse {turno_label} - {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m')} - {fase_sel}"
         body = "%0A".join(body_lines)
