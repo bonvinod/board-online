@@ -195,26 +195,40 @@ def auto_assign_shift(board_key_prefix, wk, turno_list, staffing, rules=None):
     
     # Applica regole specifiche prima
     fixed_names = set()
+    limited_names = {}  # {persona: {regola}} per persone con limitazioni (es. solo GH)
     if rules:
         for nome_key, rule in rules.items():
             persona = next((n for n in nomi if nome_key.lower() in n.lower()), None)
             if not persona:
                 continue
-            fixed_names.add(persona)
-            for day in range(7):
-                if day >= 5:
-                    assignments[persona][day] = "OFF"
-                elif rule["type"] == "alternate":
-                    assignments[persona][day] = rule["roles"][day % len(rule["roles"])]
-                elif rule["type"] == "fixed":
-                    assignments[persona][day] = rule["role"]
-                elif rule["type"] == "rotation":
-                    import random
-                    yard_days = random.sample(range(5), rule.get("min_yard", 2))
-                    if day in yard_days:
-                        assignments[persona][day] = random.choice(rule["yard_roles"])
-                    else:
+            if rule["type"] == "rotation" and rule.get("min_yard", 0) == 0:
+                # Persona limitata (solo certi ruoli, max N giorni)
+                limited_names[persona] = rule
+                fixed_names.add(persona)
+                max_days = rule.get("max_days", 5)
+                gh_days = random.sample(range(5), min(max_days, 5))
+                for day in range(7):
+                    if day >= 5:
+                        assignments[persona][day] = "OFF"
+                    elif day in gh_days:
                         assignments[persona][day] = random.choice(rule["other_roles"])
+                    else:
+                        assignments[persona][day] = "SUPPORTO"
+            else:
+                fixed_names.add(persona)
+                for day in range(7):
+                    if day >= 5:
+                        assignments[persona][day] = "OFF"
+                    elif rule["type"] == "alternate":
+                        assignments[persona][day] = rule["roles"][day % len(rule["roles"])]
+                    elif rule["type"] == "fixed":
+                        assignments[persona][day] = rule["role"]
+                    elif rule["type"] == "rotation":
+                        yard_days = random.sample(range(5), rule.get("min_yard", 2))
+                        if day in yard_days:
+                            assignments[persona][day] = random.choice(rule["yard_roles"])
+                        else:
+                            assignments[persona][day] = random.choice(rule["other_roles"])
     
     # Restanti: riempi staffing con rotazione
     available = [n for n in nomi if n not in fixed_names]
@@ -267,6 +281,7 @@ def auto_assign_shift(board_key_prefix, wk, turno_list, staffing, rules=None):
 RULES_A = {
     "Fiorentini": {"type": "alternate", "roles": ["YARD IB", "YARD OB"]},
     "Sorace": {"type": "alternate", "roles": ["YARD OB", "YARD IB"]},
+    "Ferrari": {"type": "rotation", "min_yard": 0, "yard_roles": [], "other_roles": ["GH IB", "GH OB"], "max_days": 2},
 }
 
 RULES_B = {
@@ -458,7 +473,8 @@ with tab_auto:
     **SHIFT A** (Staffing: 1 GH IB, 1 GH OB, 1 YARD IB, 1 YARD OB)
     - **Fiorentini**: alternata YARD IB e YARD OB
     - **Sorace**: alternata YARD OB e YARD IB (opposto a Fiorentini)
-    - Restanti: rotazione su GH IB, GH OB o SUPPORTO
+    - **Ferrari**: solo GH (IB o OB), max 2 giorni/settimana
+    - Restanti: rotazione su GH IB, GH OB, SUPPORTO o YARD (in assenza di Fiorentini/Sorace)
     
     **SHIFT B** (Staffing: 1 GH IB, 1 GH OB, 2 YARD IB, 1 YARD OB)
     - **Gerli**: SOLO YARD IB
