@@ -27,10 +27,9 @@ OPZIONI_AA = ["", "OFF", "SUPPORTO", "RIPOSO", "YARD IB", "YARD OB", "GH IB", "G
 # ─── Personale ───────────────────────────────────────────────────────────────
 
 TURNO_A = [
-    {"nome": "Zambianchi, Nicolo", "ruolo": "AA"},
-    {"nome": "Cisse, Cheikh Niang", "ruolo": "AA"},
     {"nome": "Hounkpatin, Didier", "ruolo": "AA"},
     {"nome": "Bicoku, Bledi", "ruolo": "AA"},
+    {"nome": "Sorace, Emiliano", "ruolo": "AA"},
     {"nome": "Nemli, Youssef", "ruolo": "AA"},
     {"nome": "Ferrari, Maria", "ruolo": "AA"},
     {"nome": "Diatta, Eduard", "ruolo": "AA"},
@@ -38,10 +37,14 @@ TURNO_A = [
 
 TURNO_B = [
     {"nome": "Battach, Elmostafa", "ruolo": "AA"},
+    {"nome": "Bisagni, Andrea", "ruolo": "AA"},
     {"nome": "Cavallini, Luca", "ruolo": "AA"},
+    {"nome": "Atanasov, Jovan", "ruolo": "AA"},
     {"nome": "Atanasov, Goran", "ruolo": "AA"},
     {"nome": "Pre', Manuele", "ruolo": "AA"},
+    {"nome": "Gerli, Manuela", "ruolo": "AA"},
     {"nome": "Fassoli, Alessandra", "ruolo": "AA"},
+    {"nome": "Mikulas, Alexandru Edgar", "ruolo": "AA"},
     {"nome": "Scovenna, Daniele", "ruolo": "AA"},
     {"nome": "Castagna, Lucia", "ruolo": "AA"},
 ]
