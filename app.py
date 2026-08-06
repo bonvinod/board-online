@@ -341,9 +341,16 @@ def auto_assign_shift(board_key_prefix, wk, turno_list, staffing, rules=None):
                 needed.append(ruolo)
         
         # Rotazione giornaliera (escludi chi è OFF/RIPOSO)
+        # Bilancia: chi ha più SUPPORTO accumulato viene messo prima per ruoli operativi
         pool = [n for n in available if n not in pre_set_off]
-        rotated = pool[(day % len(pool)):] + pool[:(day % len(pool))] if pool else []
-        day_available = [n for n in rotated if not assignments[n][day]]
+        
+        # Conta quanti SUPPORTO ha già ciascuno questa settimana
+        def count_supporto(nome):
+            return sum(1 for d in range(day) if assignments[nome][d] == "SUPPORTO")
+        
+        # Ordina: chi ha più SUPPORTO va prima (prende ruolo operativo)
+        pool_sorted = sorted(pool, key=lambda n: -count_supporto(n))
+        day_available = [n for n in pool_sorted if not assignments[n][day]]
         
         idx = 0
         for ruolo in needed:
