@@ -255,9 +255,8 @@ def auto_assign_shift(board_key_prefix, wk, turno_list, staffing, rules=None):
             for _ in range(max(0, need)):
                 needed.append(ruolo)
         
-        # Rotazione giornaliera — usa step di 2 per distribuire meglio
-        step = (day * 2) % len(available) if available else 0
-        rotated = available[step:] + available[:step] if available else []
+        # Rotazione giornaliera
+        rotated = available[(day % len(available)):] + available[:(day % len(available))] if available else []
         day_available = [n for n in rotated if not assignments[n][day]]
         
         idx = 0
