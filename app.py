@@ -85,6 +85,7 @@ EMAIL_MAPPING = {
     "Fassoli, Alessandra": "alessandrafax@gmail.com",
     "Scovenna, Daniele": "scovedani@live.it",
     "Castagna, Lucia": "lucia_castagna88@alice.it",
+    "LEAD A: CLAUDIO MANZI": "manzi@amazon.com",
 }
 
 # ─── Staffing richiesto ──────────────────────────────────────────────────────
@@ -745,10 +746,24 @@ with tab_invio:
     
     st.divider()
     
-    def build_mailto(turno_key, turno_list, turno_label):
+    def build_mailto(turno_key, turno_list, turno_label, lead_list=None):
         """Costruisce link mailto con assegnazioni del giorno."""
         recipients = []
         body_lines = [f"Board Gatehouse - {turno_label}", f"{GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m/%Y')} - {fase_sel}", ""]
+        
+        # Lead
+        if lead_list:
+            for lead in lead_list:
+                nome = lead["nome"]
+                key = f"lead_{turno_key}_{nome}_{giorno_sel}_{wk_num}"
+                val = st.session_state.board.get(key, "")
+                email = EMAIL_MAPPING.get(nome, "")
+                if email:
+                    recipients.append(email)
+                body_lines.append(f"- {nome}: {val or '—'}")
+            body_lines.append("")
+        
+        # AAs
         for persona in turno_list:
             nome = persona["nome"]
             key = f"aa_{turno_key}_{nome}_{giorno_sel}_{wk_num}"
@@ -767,10 +782,10 @@ with tab_invio:
     
     col_inv_a, col_inv_b = st.columns(2)
     with col_inv_a:
-        mailto_a = build_mailto("A", TURNO_A, "Turno A")
+        mailto_a = build_mailto("A", TURNO_A, "Turno A", LEAD_AM_A)
         st.markdown(f'<a href="{mailto_a}" target="_blank"><button style="width:100%;padding:10px;background:#1a73e8;color:white;border:none;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer;">📧 Invia Turno A</button></a>', unsafe_allow_html=True)
     with col_inv_b:
-        mailto_b = build_mailto("B", TURNO_B, "Turno B")
+        mailto_b = build_mailto("B", TURNO_B, "Turno B", LEAD_AM_B)
         st.markdown(f'<a href="{mailto_b}" target="_blank"><button style="width:100%;padding:10px;background:#1a73e8;color:white;border:none;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer;">📧 Invia Turno B</button></a>', unsafe_allow_html=True)
     
     # Entrambi
