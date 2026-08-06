@@ -290,15 +290,16 @@ def render_board(turno_nome, personale, lead_am_list, staffing, turno_key):
                            unsafe_allow_html=True)
         for day_idx in range(7):
             with cols[1 + day_idx]:
-                key = f"lead_{turno_key}_{lead['nome']}_{day_idx}_{wk_num}"
-                current = st.session_state.board.get(key, "")
+                data_key = f"lead_{turno_key}_{lead['nome']}_{day_idx}_{wk_num}"
+                widget_key = f"w_lead_{turno_key}_{lead['nome']}_{day_idx}_{wk_num}"
+                current = st.session_state.board.get(data_key, "")
                 idx = OPZIONI_LEAD_AM.index(current) if current in OPZIONI_LEAD_AM else 0
                 val = st.selectbox(
                     f"l_{lead['nome']}_{day_idx}",
                     OPZIONI_LEAD_AM, index=idx,
-                    key=key, label_visibility="collapsed"
+                    key=widget_key, label_visibility="collapsed"
                 )
-                st.session_state.board[key] = val
+                st.session_state.board[data_key] = val
     
     st.markdown("<hr style='margin:4px 0;border-color:#eee;'>", unsafe_allow_html=True)
     
@@ -310,15 +311,16 @@ def render_board(turno_nome, personale, lead_am_list, staffing, turno_key):
                        unsafe_allow_html=True)
         for day_idx in range(7):
             with cols[1 + day_idx]:
-                key = f"aa_{turno_key}_{persona['nome']}_{day_idx}_{wk_num}"
-                current = st.session_state.board.get(key, "")
+                data_key = f"aa_{turno_key}_{persona['nome']}_{day_idx}_{wk_num}"
+                widget_key = f"w_aa_{turno_key}_{persona['nome']}_{day_idx}_{wk_num}"
+                current = st.session_state.board.get(data_key, "")
                 idx = OPZIONI_AA.index(current) if current in OPZIONI_AA else 0
                 val = st.selectbox(
                     f"a_{persona['nome']}_{day_idx}",
                     OPZIONI_AA, index=idx,
-                    key=key, label_visibility="collapsed"
+                    key=widget_key, label_visibility="collapsed"
                 )
-                st.session_state.board[key] = val
+                st.session_state.board[data_key] = val
     
     # ─── Staffing check ──────────────────────────────────────────────────
     with st.expander(f"📊 Staffing {turno_nome}", expanded=False):
