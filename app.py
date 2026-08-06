@@ -283,15 +283,13 @@ def auto_assign_shift(board_key_prefix, wk, turno_list, staffing, rules=None):
                 limited_names[persona] = rule
                 fixed_names.add(persona)
                 max_days = rule.get("max_days", 5)
-                gh_days = random.sample(range(5), min(max_days, 5))
+                work_days = [d for d in range(7) if st.session_state.board.get(f"{board_key_prefix}_{persona}_{d}_{wk}", "") not in ("OFF", "RIPOSO")]
+                gh_days = random.sample(work_days, min(max_days, len(work_days))) if work_days else []
                 for day in range(7):
-                    # Check se ha già OFF/RIPOSO settato
                     key = f"{board_key_prefix}_{persona}_{day}_{wk}"
                     existing = st.session_state.board.get(key, "")
                     if existing in ("OFF", "RIPOSO"):
                         assignments[persona][day] = existing
-                    elif day >= 5:
-                        assignments[persona][day] = "OFF"
                     elif day in gh_days:
                         assignments[persona][day] = random.choice(rule["other_roles"])
                     else:
@@ -299,19 +297,16 @@ def auto_assign_shift(board_key_prefix, wk, turno_list, staffing, rules=None):
             else:
                 fixed_names.add(persona)
                 for day in range(7):
-                    # Check se ha già OFF/RIPOSO settato
                     key = f"{board_key_prefix}_{persona}_{day}_{wk}"
                     existing = st.session_state.board.get(key, "")
                     if existing in ("OFF", "RIPOSO"):
                         assignments[persona][day] = existing
-                    elif day >= 5:
-                        assignments[persona][day] = "OFF"
                     elif rule["type"] == "alternate":
                         assignments[persona][day] = rule["roles"][day % len(rule["roles"])]
                     elif rule["type"] == "fixed":
                         assignments[persona][day] = rule["role"]
                     elif rule["type"] == "rotation":
-                        yard_days = random.sample(range(5), rule.get("min_yard", 2))
+                        yard_days = random.sample(range(7), rule.get("min_yard", 2))
                         if day in yard_days:
                             assignments[persona][day] = random.choice(rule["yard_roles"])
                         else:
@@ -322,12 +317,6 @@ def auto_assign_shift(board_key_prefix, wk, turno_list, staffing, rules=None):
     ruoli_list = list(staffing.keys())
     
     for day in range(7):
-        if day >= 5:
-            for n in available:
-                if not assignments[n][day]:
-                    assignments[n][day] = "OFF"
-            continue
-        
         # Check chi ha già OFF/RIPOSO settato nel board (non disponibile)
         pre_set_off = set()
         for n in available:
