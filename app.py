@@ -554,27 +554,46 @@ with tab_invio:
     # Anteprima
     st.markdown(f"**Anteprima — {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m/%Y')} — {fase_sel}:**")
     
-    preview_data = []
+    preview_a = []
+    preview_b = []
     
-    for turno_key, personale, turno_label in [("A", TURNO_A, "Turno A"), ("B", TURNO_B, "Turno B")]:
-        for persona in personale:
-            key = f"aa_{turno_key}_{persona['nome']}_{giorno_sel}_{wk_num}"
-            val = st.session_state.board.get(key, "")
-            if val and val not in ("OFF", "RIPOSO"):
-                preview_data.append({
-                    "Turno": turno_label,
-                    "Nome": persona["nome"],
-                    "Mansione": val,
-                })
+    for persona in TURNO_A:
+        key = f"aa_A_{persona['nome']}_{giorno_sel}_{wk_num}"
+        val = st.session_state.board.get(key, "")
+        if val and val not in ("OFF", "RIPOSO"):
+            preview_a.append({"Nome": persona["nome"], "Mansione": val})
     
-    if preview_data:
-        df_preview = pd.DataFrame(preview_data)
-        st.dataframe(df_preview, hide_index=True, use_container_width=True)
-    else:
-        st.info("Nessuna assegnazione per questo giorno/fase.")
+    for persona in TURNO_B:
+        key = f"aa_B_{persona['nome']}_{giorno_sel}_{wk_num}"
+        val = st.session_state.board.get(key, "")
+        if val and val not in ("OFF", "RIPOSO"):
+            preview_b.append({"Nome": persona["nome"], "Mansione": val})
+    
+    col_prev_a, col_prev_b = st.columns(2)
+    with col_prev_a:
+        st.markdown("**Turno A:**")
+        if preview_a:
+            st.dataframe(pd.DataFrame(preview_a), hide_index=True, use_container_width=True)
+        else:
+            st.info("Nessuna assegnazione Turno A")
+    with col_prev_b:
+        st.markdown("**Turno B:**")
+        if preview_b:
+            st.dataframe(pd.DataFrame(preview_b), hide_index=True, use_container_width=True)
+        else:
+            st.info("Nessuna assegnazione Turno B")
     
     st.divider()
     
-    if st.button("📧 Invia Board", type="primary", use_container_width=True):
-        st.success(f"✅ Board inviata per {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m')} — {fase_sel}")
-        st.info("💡 Per configurare l'invio email automatico via Outlook, contatta l'amministratore.")
+    col_inv_a, col_inv_b = st.columns(2)
+    with col_inv_a:
+        if st.button("📧 Invia Turno A", type="primary", use_container_width=True):
+            st.success(f"✅ Turno A inviato — {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m')} — {fase_sel}")
+    with col_inv_b:
+        if st.button("📧 Invia Turno B", type="primary", use_container_width=True):
+            st.success(f"✅ Turno B inviato — {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m')} — {fase_sel}")
+    
+    if st.button("📧 Invia ENTRAMBI i turni", use_container_width=True):
+        st.success(f"✅ Entrambi i turni inviati — {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m')} — {fase_sel}")
+    
+    st.caption("💡 Per configurare l'invio email automatico via Outlook, contatta l'amministratore.")
