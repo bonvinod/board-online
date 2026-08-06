@@ -255,20 +255,25 @@ def auto_assign_shift(board_key_prefix, wk, turno_list, staffing, rules=None):
             for _ in range(max(0, need)):
                 needed.append(ruolo)
         
-        # Rotazione giornaliera
-        rotated = available[(day % len(available)):] + available[:(day % len(available))] if available else []
+        # Rotazione giornaliera — shift diverso ogni giorno
+        # Ogni persona ruota posizione così tutti prendono ruoli operativi
+        shift_amount = day % len(available) if available else 0
+        rotated = available[shift_amount:] + available[:shift_amount]
         day_available = [n for n in rotated if not assignments[n][day]]
         
+        # Assegna ruoli mancanti
         idx = 0
         for ruolo in needed:
             if idx < len(day_available):
                 assignments[day_available[idx]][day] = ruolo
                 idx += 1
         
-        # Chi rimane: SUPPORTO
-        for n in day_available[idx:]:
+        # Chi rimane: distribuisci anche GH extra per rotazione (non solo SUPPORTO)
+        remaining = day_available[idx:]
+        extra_roles = ["GH IB", "GH OB", "SUPPORTO"]
+        for i, n in enumerate(remaining):
             if not assignments[n][day]:
-                assignments[n][day] = "SUPPORTO"
+                assignments[n][day] = extra_roles[i % len(extra_roles)]
     
     # Salva nel session state
     for nome, mansioni in assignments.items():
