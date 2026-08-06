@@ -27,6 +27,9 @@ OPZIONI_AA = ["", "OFF", "SUPPORTO", "RIPOSO", "YARD IB", "YARD OB", "GH IB", "G
 # ─── Personale ───────────────────────────────────────────────────────────────
 
 TURNO_A = [
+    {"nome": "Fiorentini, Stefano", "ruolo": "AA"},
+    {"nome": "Zambianchi, Nicolo", "ruolo": "AA"},
+    {"nome": "Cisse, Cheikh Niang", "ruolo": "AA"},
     {"nome": "Hounkpatin, Didier", "ruolo": "AA"},
     {"nome": "Bicoku, Bledi", "ruolo": "AA"},
     {"nome": "Sorace, Emiliano", "ruolo": "AA"},
@@ -179,43 +182,79 @@ if "board" not in st.session_state:
 
 # ─── Funzioni Assegnazione Automatica ────────────────────────────────────────
 
-def auto_assign_shift(board_key_prefix, wk, turno_list, staffing):
+def auto_assign_shift(board_key_prefix, wk, turno_list, staffing, rules=None):
     """
-    Assegnazione automatica generica per qualsiasi turno.
-    Distribuisce i ruoli richiesti (staffing) tra le persone disponibili,
-    con rotazione giornaliera. Chi avanza va in SUPPORTO. Weekend = OFF.
+    Assegnazione automatica con regole specifiche per persona.
+    rules = dict {nome_parziale: {ruoli_possibili, vincoli}}
     """
     nomi = [p["nome"] for p in turno_list]
-    ruoli = list(staffing.keys())
     
     assignments = {}
     for n in nomi:
         assignments[n] = [""] * 7
     
+    # Applica regole specifiche prima
+    fixed_names = set()
+    if rules:
+        for nome_key, rule in rules.items():
+            persona = next((n for n in nomi if nome_key.lower() in n.lower()), None)
+            if not persona:
+                continue
+            fixed_names.add(persona)
+            for day in range(7):
+                if day >= 5:
+                    assignments[persona][day] = "OFF"
+                elif rule["type"] == "alternate":
+                    assignments[persona][day] = rule["roles"][day % len(rule["roles"])]
+                elif rule["type"] == "fixed":
+                    assignments[persona][day] = rule["role"]
+                elif rule["type"] == "rotation":
+                    import random
+                    yard_days = random.sample(range(5), rule.get("min_yard", 2))
+                    if day in yard_days:
+                        assignments[persona][day] = random.choice(rule["yard_roles"])
+                    else:
+                        assignments[persona][day] = random.choice(rule["other_roles"])
+    
+    # Restanti: riempi staffing con rotazione
+    available = [n for n in nomi if n not in fixed_names]
+    ruoli_list = list(staffing.keys())
+    
     for day in range(7):
-        # Weekend: tutti OFF
         if day >= 5:
-            for n in nomi:
-                assignments[n][day] = "OFF"
+            for n in available:
+                if not assignments[n][day]:
+                    assignments[n][day] = "OFF"
             continue
         
-        # Rotazione: shift della lista per ogni giorno per ruotare le assegnazioni
-        rotated = nomi[day % len(nomi):] + nomi[:day % len(nomi)]
+        # Conta cosa è già coperto dai fissi
+        covered = {}
+        for n in fixed_names:
+            val = assignments[n][day]
+            if val in staffing:
+                covered[val] = covered.get(val, 0) + 1
         
-        # Costruisci lista ruoli da coprire
+        # Cosa manca
         needed = []
         for ruolo, count in staffing.items():
-            for _ in range(count):
+            need = count - covered.get(ruolo, 0)
+            for _ in range(max(0, need)):
                 needed.append(ruolo)
         
-        # Assegna
+        # Rotazione giornaliera
+        rotated = available[(day % len(available)):] + available[:(day % len(available))] if available else []
+        day_available = [n for n in rotated if not assignments[n][day]]
+        
         idx = 0
-        for persona in rotated:
-            if idx < len(needed):
-                assignments[persona][day] = needed[idx]
+        for ruolo in needed:
+            if idx < len(day_available):
+                assignments[day_available[idx]][day] = ruolo
                 idx += 1
-            else:
-                assignments[persona][day] = "SUPPORTO"
+        
+        # Chi rimane: SUPPORTO
+        for n in day_available[idx:]:
+            if not assignments[n][day]:
+                assignments[n][day] = "SUPPORTO"
     
     # Salva nel session state
     for nome, mansioni in assignments.items():
@@ -224,14 +263,28 @@ def auto_assign_shift(board_key_prefix, wk, turno_list, staffing):
             st.session_state.board[key] = mansione
 
 
+# Regole specifiche
+RULES_A = {
+    "Fiorentini": {"type": "alternate", "roles": ["YARD IB", "YARD OB"]},
+    "Sorace": {"type": "alternate", "roles": ["YARD OB", "YARD IB"]},
+}
+
+RULES_B = {
+    "Gerli": {"type": "fixed", "role": "YARD IB"},
+    "Fassoli": {"type": "fixed", "role": "GH IB"},
+    "Mikulas": {"type": "rotation", "min_yard": 2, "yard_roles": ["YARD IB", "YARD OB"], "other_roles": ["GH OB", "SUPPORTO"]},
+    "Castagna": {"type": "rotation", "min_yard": 2, "yard_roles": ["YARD IB", "YARD OB"], "other_roles": ["GH OB", "SUPPORTO"]},
+}
+
+
 def auto_assign_shift_a(board_key_prefix, wk):
     """Assegnazione automatica Turno A."""
-    auto_assign_shift(board_key_prefix, wk, TURNO_A, STAFFING_A)
+    auto_assign_shift(board_key_prefix, wk, TURNO_A, STAFFING_A, RULES_A)
 
 
 def auto_assign_shift_b(board_key_prefix, wk):
     """Assegnazione automatica Turno B."""
-    auto_assign_shift(board_key_prefix, wk, TURNO_B, STAFFING_B)
+    auto_assign_shift(board_key_prefix, wk, TURNO_B, STAFFING_B, RULES_B)
 
 
 # ─── Header ──────────────────────────────────────────────────────────────────
@@ -403,13 +456,15 @@ with tab_auto:
     **Regole applicate:**
     
     **SHIFT A** (Staffing: 1 GH IB, 1 GH OB, 1 YARD IB, 1 YARD OB)
-    - **Fiorentini / Sorace**: alternata YARD IB e YARD OB (un giorno uno, un giorno l'altro)
-    - **Ferrati**: 1 giorno YARD (IB o OB) + 3 giorni SUPPORTO
+    - **Fiorentini**: alternata YARD IB e YARD OB
+    - **Sorace**: alternata YARD OB e YARD IB (opposto a Fiorentini)
+    - Restanti: rotazione su GH IB, GH OB o SUPPORTO
     
     **SHIFT B** (Staffing: 1 GH IB, 1 GH OB, 2 YARD IB, 1 YARD OB)
-    - **Gerli**: SOLO YARD IB — sempre con almeno 1 altro YARD (non può stare sola)
-    - **Fassoli**: SOLO GH IB — rotation in GH IB solo in sua assenza
-    - **Mikulas / Castagna**: Job rotation settimanale YARD/GH o SUPPORTO (almeno 2 gg YARD)
+    - **Gerli**: SOLO YARD IB
+    - **Fassoli**: SOLO GH IB
+    - **Mikulas / Castagna**: Job rotation (almeno 2 gg YARD, resto GH/SUPPORTO)
+    - Restanti: rotazione su ruoli mancanti
     """)
     
     st.divider()
