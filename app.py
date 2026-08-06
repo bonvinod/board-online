@@ -208,7 +208,12 @@ def auto_assign_shift(board_key_prefix, wk, turno_list, staffing, rules=None):
                 max_days = rule.get("max_days", 5)
                 gh_days = random.sample(range(5), min(max_days, 5))
                 for day in range(7):
-                    if day >= 5:
+                    # Check se ha già OFF/RIPOSO settato
+                    key = f"{board_key_prefix}_{persona}_{day}_{wk}"
+                    existing = st.session_state.board.get(key, "")
+                    if existing in ("OFF", "RIPOSO"):
+                        assignments[persona][day] = existing
+                    elif day >= 5:
                         assignments[persona][day] = "OFF"
                     elif day in gh_days:
                         assignments[persona][day] = random.choice(rule["other_roles"])
@@ -217,7 +222,12 @@ def auto_assign_shift(board_key_prefix, wk, turno_list, staffing, rules=None):
             else:
                 fixed_names.add(persona)
                 for day in range(7):
-                    if day >= 5:
+                    # Check se ha già OFF/RIPOSO settato
+                    key = f"{board_key_prefix}_{persona}_{day}_{wk}"
+                    existing = st.session_state.board.get(key, "")
+                    if existing in ("OFF", "RIPOSO"):
+                        assignments[persona][day] = existing
+                    elif day >= 5:
                         assignments[persona][day] = "OFF"
                     elif rule["type"] == "alternate":
                         assignments[persona][day] = rule["roles"][day % len(rule["roles"])]
@@ -241,6 +251,15 @@ def auto_assign_shift(board_key_prefix, wk, turno_list, staffing, rules=None):
                     assignments[n][day] = "OFF"
             continue
         
+        # Check chi ha già OFF/RIPOSO settato nel board (non disponibile)
+        pre_set_off = set()
+        for n in available:
+            key = f"{board_key_prefix}_{n}_{day}_{wk}"
+            existing = st.session_state.board.get(key, "")
+            if existing in ("OFF", "RIPOSO"):
+                pre_set_off.add(n)
+                assignments[n][day] = existing  # mantieni come è
+        
         # Conta cosa è già coperto dai fissi
         covered = {}
         for n in fixed_names:
@@ -255,8 +274,9 @@ def auto_assign_shift(board_key_prefix, wk, turno_list, staffing, rules=None):
             for _ in range(max(0, need)):
                 needed.append(ruolo)
         
-        # Rotazione giornaliera
-        rotated = available[(day % len(available)):] + available[:(day % len(available))] if available else []
+        # Rotazione giornaliera (escludi chi è OFF/RIPOSO)
+        pool = [n for n in available if n not in pre_set_off]
+        rotated = pool[(day % len(pool)):] + pool[:(day % len(pool))] if pool else []
         day_available = [n for n in rotated if not assignments[n][day]]
         
         idx = 0
@@ -270,10 +290,13 @@ def auto_assign_shift(board_key_prefix, wk, turno_list, staffing, rules=None):
             if not assignments[n][day]:
                 assignments[n][day] = "SUPPORTO"
     
-    # Salva nel session state
+    # Salva nel session state (ma NON sovrascrivere OFF/RIPOSO già settati)
     for nome, mansioni in assignments.items():
         for day_idx, mansione in enumerate(mansioni):
             key = f"{board_key_prefix}_{nome}_{day_idx}_{wk}"
+            existing = st.session_state.board.get(key, "")
+            if existing in ("OFF", "RIPOSO"):
+                continue  # Non toccare chi ha già riposo/off settato
             st.session_state.board[key] = mansione
 
 
