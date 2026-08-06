@@ -63,6 +63,30 @@ LEAD_AM_B = [
     {"nome": "LEAD B: MERLINI STEFANO", "ruolo": "LEAD"},
 ]
 
+# ─── Email mapping ────────────────────────────────────────────────────────────
+EMAIL_MAPPING = {
+    "Fiorentini, Stefano": "steve6113@libero.it",
+    "Cisse, Cheikh Niang": "cissecheikh2011@hotmail.it",
+    "Hounkpatin, Didier": "hounkpatindidier94@gmail.com",
+    "Zambianchi, Nicolo": "zambianchi.nicolo2@gmail.com",
+    "Bicoku, Bledi": "bicokubledi@yahoo.com",
+    "Sorace, Emiliano": "emilianosorace76@gmail.com",
+    "Nemli, Youssef": "you_ho@hotmail.it",
+    "Ferrari, Maria": "mariaclaudio72@gmail.com",
+    "Diatta, Eduard": "assaled@yahoo.fr",
+    "Battach, Elmostafa": "b.mediatore@gmail.com",
+    "Bisagni, Andrea": "andreabisagni72@gmail.com",
+    "Cavallini, Luca": "luelemma@gmail.com",
+    "Pre', Manuele": "manuele.pre@outlook.it",
+    "Atanasov, Jovan": "milanista456@gmail.com",
+    "Atanasov, Goran": "goky96@live.it",
+    "Gerli, Manuela": "manuela_gerli@yahoo.it",
+    "Mikulas, Alexandru Edgar": "alex.gang@yahoo.it",
+    "Fassoli, Alessandra": "alessandrafax@gmail.com",
+    "Scovenna, Daniele": "scovedani@live.it",
+    "Castagna, Lucia": "lucia_castagna88@alice.it",
+}
+
 # ─── Staffing richiesto ──────────────────────────────────────────────────────
 
 STAFFING_A = {"GH IB": 1, "GH OB": 1, "YARD IB": 1, "YARD OB": 1}
@@ -721,15 +745,60 @@ with tab_invio:
     
     st.divider()
     
+    def build_mailto(turno_key, turno_list, turno_label):
+        """Costruisce link mailto con assegnazioni del giorno."""
+        recipients = []
+        body_lines = [f"Board Gatehouse - {turno_label}", f"{GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m/%Y')} - {fase_sel}", ""]
+        for persona in turno_list:
+            nome = persona["nome"]
+            key = f"aa_{turno_key}_{nome}_{giorno_sel}_{wk_num}"
+            val = st.session_state.board.get(key, "")
+            email = EMAIL_MAPPING.get(nome, "")
+            if val and val not in ("OFF", "RIPOSO") and email:
+                recipients.append(email)
+                body_lines.append(f"- {nome}: {val}")
+            elif val in ("OFF", "RIPOSO"):
+                body_lines.append(f"- {nome}: {val}")
+        
+        subject = f"Board Gatehouse {turno_label} - {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m')} - {fase_sel}"
+        body = "%0A".join(body_lines)
+        to = ",".join(recipients)
+        return f"mailto:{to}?subject={subject}&body={body}"
+    
     col_inv_a, col_inv_b = st.columns(2)
     with col_inv_a:
-        if st.button("📧 Invia Turno A", type="primary", use_container_width=True):
-            st.success(f"✅ Turno A inviato — {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m')} — {fase_sel}")
+        mailto_a = build_mailto("A", TURNO_A, "Turno A")
+        st.markdown(f'<a href="{mailto_a}" target="_blank"><button style="width:100%;padding:10px;background:#1a73e8;color:white;border:none;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer;">📧 Invia Turno A</button></a>', unsafe_allow_html=True)
     with col_inv_b:
-        if st.button("📧 Invia Turno B", type="primary", use_container_width=True):
-            st.success(f"✅ Turno B inviato — {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m')} — {fase_sel}")
+        mailto_b = build_mailto("B", TURNO_B, "Turno B")
+        st.markdown(f'<a href="{mailto_b}" target="_blank"><button style="width:100%;padding:10px;background:#1a73e8;color:white;border:none;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer;">📧 Invia Turno B</button></a>', unsafe_allow_html=True)
     
-    if st.button("📧 Invia ENTRAMBI i turni", use_container_width=True):
-        st.success(f"✅ Entrambi i turni inviati — {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m')} — {fase_sel}")
+    # Entrambi
+    all_recipients = []
+    all_body = [f"Board Gatehouse - TUTTI", f"{GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m/%Y')} - {fase_sel}", "", "=== TURNO A ==="]
+    for persona in TURNO_A:
+        nome = persona["nome"]
+        key = f"aa_A_{nome}_{giorno_sel}_{wk_num}"
+        val = st.session_state.board.get(key, "")
+        email = EMAIL_MAPPING.get(nome, "")
+        if val and val not in ("OFF", "RIPOSO") and email:
+            all_recipients.append(email)
+        all_body.append(f"- {nome}: {val or '—'}")
+    all_body.append("")
+    all_body.append("=== TURNO B ===")
+    for persona in TURNO_B:
+        nome = persona["nome"]
+        key = f"aa_B_{nome}_{giorno_sel}_{wk_num}"
+        val = st.session_state.board.get(key, "")
+        email = EMAIL_MAPPING.get(nome, "")
+        if val and val not in ("OFF", "RIPOSO") and email:
+            all_recipients.append(email)
+        all_body.append(f"- {nome}: {val or '—'}")
     
-    st.caption("💡 Per configurare l'invio email automatico via Outlook, contatta l'amministratore.")
+    subject_all = f"Board Gatehouse - {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m')} - {fase_sel}"
+    body_all = "%0A".join(all_body)
+    to_all = ",".join(all_recipients)
+    mailto_all = f"mailto:{to_all}?subject={subject_all}&body={body_all}"
+    st.markdown(f'<a href="{mailto_all}" target="_blank"><button style="width:100%;padding:10px;margin-top:8px;background:#4caf50;color:white;border:none;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer;">📧 Invia ENTRAMBI i turni</button></a>', unsafe_allow_html=True)
+    
+    st.caption("💡 Cliccando si apre Outlook con l'email pre-compilata. Premi Invio per inviare.")
