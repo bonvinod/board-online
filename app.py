@@ -96,7 +96,7 @@ EMAIL_MAPPING = {
 STAFFING_A = {"GH IB": 1, "GH OB": 1, "YARD IB": 1, "YARD OB": 1}
 STAFFING_B = {"GH IB": 1, "GH OB": 1, "YARD IB": 2, "YARD OB": 1}
 
-GIORNI = ["LUN", "MAR", "MER", "GIO", "VEN", "SAB", "DOM"]
+GIORNI = ["DOM", "LUN", "MAR", "MER", "GIO", "VEN", "SAB"]
 
 # ─── ITAR Shift Patterns ─────────────────────────────────────────────────────
 # Mapping persona → codice ITAR (dalla foto del roster)
@@ -124,55 +124,25 @@ ITAR_MAPPING = {
     "LEAD B: MERLINI STEFANO": "ITAR07",
 }
 
-# Pattern: 14 giorni (0=OFF, 1=WORK). Indice 0=Domenica WK1, ..., 6=Sabato WK1, 7=Domenica WK2, ..., 13=Sabato WK2
-# Ciclo inizia WK1 2023 (settimana ISO 1)
-SHIFT_PATTERNS = {
-    "ITAR01": [0,1,1,1,1,0,1, 1,1,1,1,0,1,0],
-    "ITAR02": [0,1,1,1,0,1,1, 0,1,1,1,1,1,0],
-    "ITAR03": [0,1,1,1,1,1,0, 1,1,1,1,1,0,0],
-    "ITAR04": [0,1,1,0,1,1,1, 0,1,1,1,1,1,0],
-    "ITAR07": "ITAR01",  # placeholder - da confermare
-    "ITAR08": "ITAR02",
-    "ITAR09": "ITAR03",
-    "ITAR10": "ITAR04",
-    "ITAT11": [0,1,1,1,1,0,0, 0,1,1,1,1,0,1],
-    "ITAT12": [0,0,1,1,1,0,0, 0,0,1,1,1,1,1],
-    "ITAT13": [0,1,1,0,1,0,0, 0,1,1,1,0,1,1],
-    "ITAT14": [0,1,1,1,1,0,0, 0,1,1,1,1,1,0],
-    "ITAT16": [0,1,1,1,1,0,1, 0,1,1,1,1,1,0],
-    "ITAT17": [0,0,1,1,1,0,1, 0,1,1,1,1,1,0],
-    "ITAT18": [0,1,1,1,0,0,1, 1,0,1,1,1,1,0],
-    "ITAT19": [0,1,1,1,1,0,0, 1,1,1,0,1,1,0],
-}
+# Pattern: reali dal file turni (schedules_2026.json)
+import json as _json
+_schedules_path = Path(__file__).parent / "schedules_2026.json"
+if _schedules_path.exists():
+    with open(_schedules_path, "r") as _f:
+        SCHEDULES_2026 = _json.load(_f)
+else:
+    SCHEDULES_2026 = {}
 
-# Risolvi alias (ITAR07=ITAR01, ecc.)
-for k, v in list(SHIFT_PATTERNS.items()):
-    if isinstance(v, str):
-        SHIFT_PATTERNS[k] = SHIFT_PATTERNS[v]
-
-# Dato che la board usa LUN-DOM (indici 0-6) e il pattern è DOM-SAB (indici 0-6),
-# devo rimappare: board LUN=pattern[1], MAR=pattern[2], ..., SAB=pattern[6], DOM=pattern[0]
-def get_rest_days_for_week(itar_code, iso_week_num):
-    """Ritorna lista di indici (0=LUN,...,6=DOM) che sono OFF per quella settimana."""
-    pattern = SHIFT_PATTERNS.get(itar_code)
-    if not pattern:
+def get_rest_days_for_week(itar_code, week_dates_list):
+    """Ritorna lista di indici (0=DOM,...,6=SAB) che sono RIPOSO per quella settimana."""
+    sched = SCHEDULES_2026.get(itar_code, {})
+    if not sched:
         return []
-    # Determina se è WK1 o WK2 del ciclo (ciclo 2 settimane, inizio WK1 2023)
-    # Settimane dal WK1 2023 in poi
-    weeks_since_start = (iso_week_num - 1)  # WK1=0, WK2=1, ecc.
-    is_wk2 = weeks_since_start % 2 == 1
-    offset = 7 if is_wk2 else 0
-    
-    # Pattern indici: 0=DOM, 1=LUN, 2=MAR, 3=MER, 4=GIO, 5=VEN, 6=SAB
-    # Board indici: 0=LUN, 1=MAR, 2=MER, 3=GIO, 4=VEN, 5=SAB, 6=DOM
     rest_days = []
-    for board_day in range(7):
-        if board_day == 6:  # DOM nella board = indice 0 nel pattern
-            pattern_idx = offset + 0
-        else:  # LUN-SAB nella board = indice 1-6 nel pattern
-            pattern_idx = offset + board_day + 1
-        if pattern[pattern_idx] == 0:
-            rest_days.append(board_day)
+    for i, d in enumerate(week_dates_list):
+        val = sched.get(d.isoformat(), 1)  # default = lavoro
+        if val == 0:
+            rest_days.append(i)
     return rest_days
 
 
@@ -193,9 +163,11 @@ def save_data(data):
 def get_week_dates(ref_date=None):
     if ref_date is None:
         ref_date = date.today()
-    # Lunedì della settimana
-    monday = ref_date - timedelta(days=ref_date.weekday())
-    return [monday + timedelta(days=i) for i in range(7)]
+    # Domenica della settimana Amazon (DOM-SAB)
+    # weekday(): 0=LUN,...,6=DOM
+    days_since_sunday = (ref_date.weekday() + 1) % 7
+    sunday = ref_date - timedelta(days=days_since_sunday)
+    return [sunday + timedelta(days=i) for i in range(7)]
 
 
 def get_week_number(ref_date=None):
@@ -462,7 +434,7 @@ if _itar_flag not in st.session_state:
         itar = ITAR_MAPPING.get(nome)
         if not itar:
             continue
-        rest_days = get_rest_days_for_week(itar, wk_num)
+        rest_days = get_rest_days_for_week(itar, week_dates)
         for day_idx in rest_days:
             k = f"aa_{tk}_{nome}_{day_idx}_{wk_num}"
             if k not in st.session_state.board or st.session_state.board[k] == "":
