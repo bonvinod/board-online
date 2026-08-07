@@ -10,6 +10,9 @@ import streamlit as st
 import pandas as pd
 import json
 from datetime import date, timedelta
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 from pathlib import Path
 import random
 
@@ -746,82 +749,89 @@ with tab_invio:
     
     st.divider()
     
-    def build_mailto(turno_key, turno_list, turno_label, lead_list=None):
-        """Costruisce link mailto con assegnazioni del giorno."""
-        recipients = []
-        body_lines = [f"Board Gatehouse - {turno_label}", f"{GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m/%Y')} - {fase_sel}", ""]
+    def send_emails_smtp(turno_key, turno_list, lead_list, turno_label):
+        """Invia email individuali via SMTP Gmail."""
+        sender = st.secrets["email"]["sender"]
+        password = st.secrets["email"]["password"]
         
-        # Lead
-        if lead_list:
-            for lead in lead_list:
-                nome = lead["nome"]
-                key = f"lead_{turno_key}_{nome}_{giorno_sel}_{wk_num}"
+        giorno_label = f"{GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m/%Y')}"
+        sent = 0
+        errors = []
+        
+        try:
+            server = smtplib.SMTP("smtp.gmail.com", 587)
+            server.starttls()
+            server.login(sender, password)
+            
+            # Lead
+            if lead_list:
+                for lead in lead_list:
+                    nome = lead["nome"]
+                    key = f"lead_{turno_key}_{nome}_{giorno_sel}_{wk_num}"
+                    val = st.session_state.board.get(key, "")
+                    email = EMAIL_MAPPING.get(nome, "")
+                    if not email or val in ("OFF", "RIPOSO", ""):
+                        continue
+                    msg = MIMEText(
+                        f"Ciao,\n\nLa tua assegnazione per {giorno_label} ({fase_sel}):\n\n"
+                        f"  Mansione: {val}\n\nBuon turno!\nBoard Gatehouse - MXP5"
+                    )
+                    msg["Subject"] = f"Board Gatehouse - {giorno_label}"
+                    msg["From"] = sender
+                    msg["To"] = email
+                    server.sendmail(sender, email, msg.as_string())
+                    sent += 1
+            
+            # AAs
+            for persona in turno_list:
+                nome = persona["nome"]
+                key = f"aa_{turno_key}_{nome}_{giorno_sel}_{wk_num}"
                 val = st.session_state.board.get(key, "")
                 email = EMAIL_MAPPING.get(nome, "")
-                if email:
-                    recipients.append(email)
-                if val:
-                    body_lines.append(f"- {nome}: {val}")
-                else:
-                    body_lines.append(f"- {nome}: IN TURNO")
-            body_lines.append("")
+                if not email or not val or val in ("OFF", "RIPOSO"):
+                    continue
+                first_name = nome.split(",")[1].strip() if "," in nome else nome
+                msg = MIMEText(
+                    f"Ciao {first_name},\n\nLa tua assegnazione per {giorno_label} ({fase_sel}):\n\n"
+                    f"  Mansione: {val}\n\nBuon turno!\nBoard Gatehouse - MXP5"
+                )
+                msg["Subject"] = f"Board Gatehouse - {giorno_label}"
+                msg["From"] = sender
+                msg["To"] = email
+                server.sendmail(sender, email, msg.as_string())
+                sent += 1
+            
+            server.quit()
+        except Exception as e:
+            errors.append(str(e))
         
-        # AAs
-        for persona in turno_list:
-            nome = persona["nome"]
-            key = f"aa_{turno_key}_{nome}_{giorno_sel}_{wk_num}"
-            val = st.session_state.board.get(key, "")
-            email = EMAIL_MAPPING.get(nome, "")
-            if val and val not in ("OFF", "RIPOSO"):
-                if email:
-                    recipients.append(email)
-                body_lines.append(f"- {nome}: {val}")
-            elif val in ("OFF", "RIPOSO"):
-                body_lines.append(f"- {nome}: {val}")
-            else:
-                if email:
-                    recipients.append(email)
-                body_lines.append(f"- {nome}: —")
-        
-        subject = f"Board Gatehouse {turno_label} - {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m')} - {fase_sel}"
-        body = "%0A".join(body_lines)
-        to = ",".join(recipients)
-        return f"mailto:{to}?subject={subject}&body={body}"
+        return sent, errors
     
     col_inv_a, col_inv_b = st.columns(2)
     with col_inv_a:
-        mailto_a = build_mailto("A", TURNO_A, "Turno A", LEAD_AM_A)
-        st.markdown(f'<a href="{mailto_a}" target="_blank"><button style="width:100%;padding:10px;background:#1a73e8;color:white;border:none;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer;">📧 Invia Turno A</button></a>', unsafe_allow_html=True)
+        if st.button("📧 Invia Turno A", type="primary", use_container_width=True):
+            with st.spinner("Invio email Turno A..."):
+                n, errs = send_emails_smtp("A", TURNO_A, LEAD_AM_A, "Turno A")
+            if errs:
+                st.error(f"Errore: {errs[0]}")
+            else:
+                st.success(f"✅ {n} email individuali inviate — Turno A")
     with col_inv_b:
-        mailto_b = build_mailto("B", TURNO_B, "Turno B", LEAD_AM_B)
-        st.markdown(f'<a href="{mailto_b}" target="_blank"><button style="width:100%;padding:10px;background:#1a73e8;color:white;border:none;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer;">📧 Invia Turno B</button></a>', unsafe_allow_html=True)
+        if st.button("📧 Invia Turno B", type="primary", use_container_width=True):
+            with st.spinner("Invio email Turno B..."):
+                n, errs = send_emails_smtp("B", TURNO_B, LEAD_AM_B, "Turno B")
+            if errs:
+                st.error(f"Errore: {errs[0]}")
+            else:
+                st.success(f"✅ {n} email individuali inviate — Turno B")
     
-    # Entrambi
-    all_recipients = []
-    all_body = [f"Board Gatehouse - TUTTI", f"{GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m/%Y')} - {fase_sel}", "", "=== TURNO A ==="]
-    for persona in TURNO_A:
-        nome = persona["nome"]
-        key = f"aa_A_{nome}_{giorno_sel}_{wk_num}"
-        val = st.session_state.board.get(key, "")
-        email = EMAIL_MAPPING.get(nome, "")
-        if val and val not in ("OFF", "RIPOSO") and email:
-            all_recipients.append(email)
-        all_body.append(f"- {nome}: {val or '—'}")
-    all_body.append("")
-    all_body.append("=== TURNO B ===")
-    for persona in TURNO_B:
-        nome = persona["nome"]
-        key = f"aa_B_{nome}_{giorno_sel}_{wk_num}"
-        val = st.session_state.board.get(key, "")
-        email = EMAIL_MAPPING.get(nome, "")
-        if val and val not in ("OFF", "RIPOSO") and email:
-            all_recipients.append(email)
-        all_body.append(f"- {nome}: {val or '—'}")
+    if st.button("📧 Invia ENTRAMBI i turni", use_container_width=True):
+        with st.spinner("Invio email..."):
+            n1, e1 = send_emails_smtp("A", TURNO_A, LEAD_AM_A, "Turno A")
+            n2, e2 = send_emails_smtp("B", TURNO_B, LEAD_AM_B, "Turno B")
+        if e1 or e2:
+            st.error(f"Errori: {e1 + e2}")
+        else:
+            st.success(f"✅ {n1 + n2} email individuali inviate — Entrambi i turni")
     
-    subject_all = f"Board Gatehouse - {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m')} - {fase_sel}"
-    body_all = "%0A".join(all_body)
-    to_all = ",".join(all_recipients)
-    mailto_all = f"mailto:{to_all}?subject={subject_all}&body={body_all}"
-    st.markdown(f'<a href="{mailto_all}" target="_blank"><button style="width:100%;padding:10px;margin-top:8px;background:#4caf50;color:white;border:none;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer;">📧 Invia ENTRAMBI i turni</button></a>', unsafe_allow_html=True)
-    
-    st.caption("💡 Cliccando si apre Outlook con l'email pre-compilata. Premi Invio per inviare.")
+    st.caption("📧 Le email vengono inviate individualmente a ciascun operatore con la propria mansione.")
