@@ -684,31 +684,6 @@ with tab_auto:
     st.markdown("")
     
     st.divider()
-    
-    st.markdown("### 📅 Carica Riposi da ITAR")
-    st.caption("Pre-setta OFF in base allo shift pattern (ITAR) di ogni persona per la settimana selezionata.")
-    if st.button("📅 Carica Riposi Automatici", use_container_width=True):
-        count = 0
-        all_people = [(p, "A") for p in TURNO_A] + [(p, "B") for p in TURNO_B]
-        for persona, turno_key in all_people:
-            nome = persona["nome"]
-            itar = ITAR_MAPPING.get(nome)
-            if not itar:
-                continue
-            rest_days = get_rest_days_for_week(itar, wk_num)
-            for day_idx in rest_days:
-                key = f"aa_{turno_key}_{nome}_{day_idx}_{wk_num}"
-                st.session_state.board[key] = "RIPOSO"
-                count += 1
-        save_data({
-            "board": st.session_state.board,
-            "week_offset": st.session_state.week_offset,
-            "last_saved": date.today().isoformat(),
-        })
-        st.success(f"✅ {count} riposi caricati per Wk{wk_num}!")
-        st.rerun()
-    
-    st.divider()
     if st.button("🗑️ Resetta settimana corrente"):
         keys_to_remove = [k for k in st.session_state.board if f"_{wk_num}" in k]
         for k in keys_to_remove:
