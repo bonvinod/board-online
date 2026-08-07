@@ -283,6 +283,7 @@ if "board" not in st.session_state:
     saved = load_data()
     st.session_state.board = saved.get("board", {})
     st.session_state.week_offset = saved.get("week_offset", 0)
+    st.session_state.saved_weeks = saved.get("saved_weeks", {})
 
 
 # ─── Funzioni Assegnazione Automatica ────────────────────────────────────────
@@ -582,7 +583,36 @@ with tab_board:
             "week_offset": st.session_state.week_offset,
             "last_saved": date.today().isoformat(),
         })
-        st.success("✅ Board salvata!")
+        # Salva anche nella lista settimane salvate
+        if "saved_weeks" not in st.session_state:
+            st.session_state.saved_weeks = {}
+        wk_key = f"Wk{wk_num}"
+        st.session_state.saved_weeks[wk_key] = {
+            k: v for k, v in st.session_state.board.items() if f"_{wk_num}" in k
+        }
+        save_data({
+            "board": st.session_state.board,
+            "week_offset": st.session_state.week_offset,
+            "last_saved": date.today().isoformat(),
+            "saved_weeks": st.session_state.saved_weeks,
+        })
+        st.success(f"✅ Board salvata! (Wk{wk_num})")
+    
+    # ─── Tabs settimane salvate ───────────────────────────────────────────
+    saved = load_data()
+    saved_weeks = saved.get("saved_weeks", {})
+    if saved_weeks:
+        st.divider()
+        st.markdown("**📁 Settimane salvate:**")
+        cols_weeks = st.columns(min(len(saved_weeks), 8))
+        for idx, wk_label in enumerate(sorted(saved_weeks.keys(), key=lambda x: int(x.replace("Wk", "")))):
+            with cols_weeks[idx % len(cols_weeks)]:
+                if st.button(f"📋 {wk_label}", key=f"load_{wk_label}", use_container_width=True):
+                    # Carica quella settimana
+                    target_wk = int(wk_label.replace("Wk", ""))
+                    current_wk = date.today().isocalendar()[1]
+                    st.session_state.week_offset = target_wk - current_wk
+                    st.rerun()
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -636,16 +666,6 @@ with tab_auto:
             st.rerun()
     
     st.markdown("")
-    if st.button("🤖 Assegna ENTRAMBI i turni", use_container_width=True):
-        auto_assign_shift_a("aa_A", wk_num)
-        auto_assign_shift_b("aa_B", wk_num)
-        save_data({
-            "board": st.session_state.board,
-            "week_offset": st.session_state.week_offset,
-            "last_saved": date.today().isoformat(),
-        })
-        st.success("✅ Entrambi i turni assegnati!")
-        st.rerun()
     
     st.divider()
     
@@ -692,31 +712,21 @@ with tab_invio:
     st.markdown("### 📧 Invio Board / Mail")
     
     st.markdown("""
-    Seleziona il giorno e la fase da inviare. 
+    Seleziona il giorno da inviare. 
     L'invio comunica a ciascun operatore la propria assegnazione.
     """)
     
-    col1, col2 = st.columns(2)
-    
-    with col1:
-        giorno_sel = st.selectbox(
-            "📅 Giorno da inviare",
-            options=list(range(7)),
-            format_func=lambda i: f"{GIORNI[i]} {week_dates[i].strftime('%d/%m/%Y')}",
-            key="invio_giorno"
-        )
-    
-    with col2:
-        fase_sel = st.selectbox(
-            "⏰ Fase",
-            options=["Inizio turno", "Post pausa"],
-            key="invio_fase"
-        )
+    giorno_sel = st.selectbox(
+        "📅 Giorno da inviare",
+        options=list(range(7)),
+        format_func=lambda i: f"{GIORNI[i]} {week_dates[i].strftime('%d/%m/%Y')}",
+        key="invio_giorno"
+    )
     
     st.divider()
     
     # Anteprima
-    st.markdown(f"**Anteprima — {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m/%Y')} — {fase_sel}:**")
+    st.markdown(f"**Anteprima — {GIORNI[giorno_sel]} {week_dates[giorno_sel].strftime('%d/%m/%Y')}:**")
     
     preview_a = []
     preview_b = []
@@ -770,11 +780,14 @@ with tab_invio:
                     key = f"lead_{turno_key}_{nome}_{giorno_sel}_{wk_num}"
                     val = st.session_state.board.get(key, "")
                     email = EMAIL_MAPPING.get(nome, "")
-                    if not email or val in ("OFF", "RIPOSO", ""):
+                    if not email:
                         continue
+                    if val in ("OFF", "RIPOSO"):
+                        continue
+                    mansione = val if val else "IN TURNO"
                     msg = MIMEText(
-                        f"Ciao,\n\nLa tua assegnazione per {giorno_label} ({fase_sel}):\n\n"
-                        f"  Mansione: {val}\n\nBuon turno!\nBoard Gatehouse - MXP5"
+                        f"Ciao,\n\nLa tua assegnazione per {giorno_label}:\n\n"
+                        f"  Mansione: {mansione}\n\nBuon turno!\nBoard Gatehouse - MXP5"
                     )
                     msg["Subject"] = f"Board Gatehouse - {giorno_label}"
                     msg["From"] = sender
@@ -792,7 +805,7 @@ with tab_invio:
                     continue
                 first_name = nome.split(",")[1].strip() if "," in nome else nome
                 msg = MIMEText(
-                    f"Ciao {first_name},\n\nLa tua assegnazione per {giorno_label} ({fase_sel}):\n\n"
+                    f"Ciao {first_name},\n\nLa tua assegnazione per {giorno_label}:\n\n"
                     f"  Mansione: {val}\n\nBuon turno!\nBoard Gatehouse - MXP5"
                 )
                 msg["Subject"] = f"Board Gatehouse - {giorno_label}"
@@ -824,14 +837,5 @@ with tab_invio:
                 st.error(f"Errore: {errs[0]}")
             else:
                 st.success(f"✅ {n} email individuali inviate — Turno B")
-    
-    if st.button("📧 Invia ENTRAMBI i turni", use_container_width=True):
-        with st.spinner("Invio email..."):
-            n1, e1 = send_emails_smtp("A", TURNO_A, LEAD_AM_A, "Turno A")
-            n2, e2 = send_emails_smtp("B", TURNO_B, LEAD_AM_B, "Turno B")
-        if e1 or e2:
-            st.error(f"Errori: {e1 + e2}")
-        else:
-            st.success(f"✅ {n1 + n2} email individuali inviate — Entrambi i turni")
     
     st.caption("📧 Le email vengono inviate individualmente a ciascun operatore con la propria mansione.")
