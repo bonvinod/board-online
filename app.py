@@ -776,10 +776,10 @@ with tab_invio:
                     if val in ("OFF", "RIPOSO"):
                         continue
                     mansione = val if val else "IN TURNO"
-                    msg = MIMEText(
-                        f"Ciao,\n\nLa tua assegnazione per {giorno_label}:\n\n"
-                        f"  Mansione: {mansione}\n\nBuon turno!\nBoard Gatehouse - MXP5"
+                    body_text = st.session_state.get("email_template", "Ciao,\n\nMansione: {mansione}\n\nBuon turno!").format(
+                        nome=nome, mansione=mansione, giorno=giorno_label
                     )
+                    msg = MIMEText(body_text)
                     msg["Subject"] = f"Board Gatehouse - {giorno_label}"
                     msg["From"] = sender
                     msg["To"] = email
@@ -795,10 +795,10 @@ with tab_invio:
                 if not email or not val or val in ("OFF", "RIPOSO"):
                     continue
                 first_name = nome.split(",")[1].strip() if "," in nome else nome
-                msg = MIMEText(
-                    f"Ciao {first_name},\n\nLa tua assegnazione per {giorno_label}:\n\n"
-                    f"  Mansione: {val}\n\nBuon turno!\nBoard Gatehouse - MXP5"
+                body_text = st.session_state.get("email_template", "Ciao {nome},\n\nMansione: {mansione}\n\nBuon turno!").format(
+                    nome=first_name, mansione=val, giorno=giorno_label
                 )
+                msg = MIMEText(body_text)
                 msg["Subject"] = f"Board Gatehouse - {giorno_label}"
                 msg["From"] = sender
                 msg["To"] = email
@@ -830,3 +830,24 @@ with tab_invio:
                 st.success(f"✅ {n} email individuali inviate — Turno B")
     
     st.caption("📧 Le email vengono inviate individualmente a ciascun operatore con la propria mansione.")
+    
+    # ─── Personalizza testo email ─────────────────────────────────────────
+    st.divider()
+    st.markdown("### ✏️ Personalizza testo email")
+    st.caption("Modifica il template dell'email. Usa {nome} per il nome, {mansione} per la mansione, {giorno} per il giorno.")
+    
+    default_template = "Ciao {nome},\n\nLa tua assegnazione per {giorno}:\n\n  Mansione: {mansione}\n\nBuon turno!\nBoard Gatehouse - MXP5"
+    
+    if "email_template" not in st.session_state:
+        st.session_state.email_template = default_template
+    
+    st.session_state.email_template = st.text_area(
+        "Template email",
+        value=st.session_state.email_template,
+        height=200,
+        help="Variabili disponibili: {nome}, {mansione}, {giorno}"
+    )
+    
+    if st.button("🔄 Ripristina default"):
+        st.session_state.email_template = default_template
+        st.rerun()
