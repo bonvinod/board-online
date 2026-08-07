@@ -453,6 +453,22 @@ ref = date.today() + timedelta(weeks=st.session_state.week_offset)
 week_dates = get_week_dates(ref)
 wk_num = get_week_number(ref)
 
+# Auto-carica riposi ITAR se non ancora caricati per questa settimana
+_itar_flag = f"_itar_loaded_{wk_num}"
+if _itar_flag not in st.session_state:
+    all_people = [(p, "A") for p in TURNO_A] + [(p, "B") for p in TURNO_B]
+    for persona, tk in all_people:
+        nome = persona["nome"]
+        itar = ITAR_MAPPING.get(nome)
+        if not itar:
+            continue
+        rest_days = get_rest_days_for_week(itar, wk_num)
+        for day_idx in rest_days:
+            k = f"aa_{tk}_{nome}_{day_idx}_{wk_num}"
+            if k not in st.session_state.board or st.session_state.board[k] == "":
+                st.session_state.board[k] = "RIPOSO"
+    st.session_state[_itar_flag] = True
+
 st.markdown(f"**WK{wk_num}** — {week_dates[0].strftime('%d/%m/%Y')} → {week_dates[6].strftime('%d/%m/%Y')}")
 
 
